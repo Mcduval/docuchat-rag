@@ -1,6 +1,7 @@
 import os
 import chromadb
 from typing import List, Dict, Any
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from sentence_transformers import SentenceTransformer
 
 
@@ -24,8 +25,11 @@ class VectorDB:
             "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
         )
 
-        # Initialize ChromaDB client
-        self.client = chromadb.PersistentClient(path="./chroma_db")
+        # Initialize ChromaDB client, ensuring the path is relative to the project root
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        project_root = os.path.dirname(script_dir)
+        db_path = os.path.join(project_root, "chroma_db")
+        self.client = chromadb.PersistentClient(path=db_path)
 
         # Load embedding model
         print(f"Loading embedding model: {self.embedding_model_name}")
@@ -50,71 +54,145 @@ class VectorDB:
         Returns:
             List of text chunks
         """
-        # TODO: Implement text chunking logic
-        # You have several options for chunking text - choose one or experiment with multiple:
-        #
-        # OPTION 1: Simple word-based splitting
-        #   - Split text by spaces and group words into chunks of ~chunk_size characters
-        #   - Keep track of current chunk length and start new chunks when needed
-        #
-        # OPTION 2: Use LangChain's RecursiveCharacterTextSplitter
-        #   - from langchain_text_splitters import RecursiveCharacterTextSplitter
-        #   - Automatically handles sentence boundaries and preserves context better
-        #
-        # OPTION 3: Semantic splitting (advanced)
-        #   - Split by sentences using nltk or spacy
-        #   - Group semantically related sentences together
-        #   - Consider paragraph boundaries and document structure
-        #
-        # Feel free to try different approaches and see what works best!
+        # Using LangChain's RecursiveCharacterTextSplitter (Option 2)
+        # It tries to split on different characters in order to keep chunks semantically coherent.
+        # Common separators include ["\n\n", "\n", " ", ""]
+        # We'll use a chunk_overlap of 10% of the chunk_size for better context preservation.
+        chunk_overlap = int(chunk_size * 0.1)
+        if chunk_overlap < 0: # Ensure overlap is not negative for very small chunk_size
+            chunk_overlap = 0
 
-        chunks = []
-        # Your implementation here
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=chunk_size, chunk_overlap=chunk_overlap
+        )
+        chunks = text_splitter.split_text(text)
 
         return chunks
 
-    def add_documents(self, documents: List) -> None:
+    def add_documents(self, documents: List[Dict[str, Any]]) -> None:
         """
         Add documents to the vector database.
 
         Args:
             documents: List of documents
         """
-        # TODO: Implement document ingestion logic
-        # HINT: Loop through each document in the documents list
-        # HINT: Extract 'content' and 'metadata' from each document dict
-        # HINT: Use self.chunk_text() to split each document into chunks
-        # HINT: Create unique IDs for each chunk (e.g., "doc_0_chunk_0")
-        # HINT: Use self.embedding_model.encode() to create embeddings for all chunks
-        # HINT: Store the embeddings, documents, metadata, and IDs in your vector database
-        # HINT: Print progress messages to inform the user
-
         print(f"Processing {len(documents)} documents...")
-        # Your implementation here
-        print("Documents added to vector database")
+        
+        ids = []
+        doc_texts = []
+        metadatas = []
 
-    def search(self, query: str, n_results: int = 5) -> Dict[str, Any]:
+        for doc_idx, doc in enumerate(documents):
+            if "content" not in doc:
+                continue
+            
+            chunks = self.chunk_text(doc["content"])
+            base_metadata = doc.get("metadata", {})
+
+            for chunk_idx, chunk in enumerate(chunks):
+                ids.append(f"doc_{doc_idx}_chunk_{chunk_idx}")
+                doc_texts.append(chunk)
+                metadatas.append(base_metadata)
+
+        if ids:
+            print(f"Generating embeddings for {len(ids)} chunks...")
+            embeddings = self.embedding_model.encode(doc_texts)
+            if hasattr(embeddings, "tolist"):
+                embeddings = embeddings.tolist()
+
+            self.collection.upsert(
+                ids=ids,
+                documents=doc_texts,
+                embeddings=embeddings,
+                metadatas=metadatas
+            )
+            print("Documents added to vector database")
+        else:
+            print("No documents to add.")
+
+    def search(self, query: str, n_results: int = 5, threshold: float = 1) -> Dict[str, Any]:
         """
         Search for similar documents in the vector database.
 
         Args:
             query: Search query
             n_results: Number of results to return
+            threshold: Similarity threshold (lower distance is better). Results above this distance are filtered out.
 
         Returns:
             Dictionary containing search results with keys: 'documents', 'metadatas', 'distances', 'ids'
         """
-        # TODO: Implement similarity search logic
-        # HINT: Use self.embedding_model.encode([query]) to create query embedding
-        # HINT: Convert the embedding to appropriate format for your vector database
-        # HINT: Use your vector database's search/query method with the query embedding and n_results
-        # HINT: Return a dictionary with keys: 'documents', 'metadatas', 'distances', 'ids'
-        # HINT: Handle the case where results might be empty
+        # Create an embedding for the search query
+        query_embedding = self.embedding_model.encode([query])
+        if hasattr(query_embedding, "tolist"):
+            query_embedding = query_embedding.tolist()
 
-        # Your implementation here
-        return {
+        # Perform the query on the collection
+        results = self.collection.query(
+            query_embeddings=query_embedding,
+            n_results=n_results,
+        )
+
+        # ChromaDB returns a dict with lists of lists (one for each query). We only have one query.
+        # We extract the results for our single query.
+        if not results or not results.get("ids") or not results["ids"][0]:
+            return {"documents": [], "metadatas": [], "distances": [], "ids": []}
+
+        # Filter results based on threshold
+        # We zip the lists to handle them together, then filter
+        filtered_results = {
             "documents": [],
             "metadatas": [],
             "distances": [],
-            "ids": [],
+            "ids": []
         }
+
+        for i, distance in enumerate(results["distances"][0]):
+            if distance < threshold:
+                filtered_results["ids"].append(results["ids"][0][i])
+                filtered_results["documents"].append(results["documents"][0][i])
+                filtered_results["distances"].append(distance)
+                filtered_results["metadatas"].append(results["metadatas"][0][i])
+
+        return {
+            "documents": filtered_results["documents"],
+            "metadatas": filtered_results["metadatas"],
+            "distances": filtered_results["distances"],
+            "ids": filtered_results["ids"],
+        }
+
+
+# --- Bloc de test pour la fonction chunk_text ---
+# if __name__ == "__main__":
+#     print("--- Lancement du test pour VectorDB.search() ---")
+#     # Utilise un nom de collection différent pour ne pas polluer la base principale
+#     vdb = VectorDB(collection_name="test_collection")
+#     # Vide la collection de test, mais seulement s'il y a des éléments à supprimer
+#     ids_to_delete = vdb.collection.get()["ids"]
+#     if ids_to_delete:
+#         vdb.collection.delete(ids=ids_to_delete)
+
+#     # 1. Ajout de documents de test
+#     print("\n1. Ajout de documents de test...")
+#     docs_to_add = [
+#         {"content": "L'intelligence artificielle (IA) est une branche de l'informatique.", "metadata": {"source": "ai.txt"}},
+#         {"content": "L'exploration de Mars est une priorité pour la NASA.", "metadata": {"source": "space.txt"}},
+#     ]
+#     vdb.add_documents(docs_to_add)
+#     print(f"Total d'éléments dans la base de test : {vdb.collection.count()}")
+
+#     # 2. Test avec une question pertinente
+#     print("\n2. Test avec une question pertinente : 'Qu'est-ce que l'IA ?'")
+#     relevant_results = vdb.search("Qu'est-ce que l'IA ?")
+#     print(f"   -> Trouvé {len(relevant_results['documents'])} résultat(s).")
+#     if relevant_results['documents']:
+#         print(f"   -> Document le plus proche : '{relevant_results['documents'][0]}' (Distance: {relevant_results['distances'][0]:.4f})")
+
+#     # 3. Test avec une question non pertinente
+#     print("\n3. Test avec une question non pertinente : 'Quelle est la recette de la tarte aux pommes ?'")
+#     irrelevant_results = vdb.search("Quelle est la recette de la tarte aux pommes ?")
+#     print(f"   -> Trouvé {len(irrelevant_results['documents'])} résultat(s).")
+#     if not irrelevant_results['documents']:
+#         print("   -> ✅ Succès : Aucun document retourné, le filtre de pertinence (threshold) a fonctionné.")
+
+#     print("\n--- Test terminé ---")

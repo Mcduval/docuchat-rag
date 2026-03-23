@@ -1,31 +1,49 @@
 import os
-from typing import List
+from typing import List, Dict, Any
 from dotenv import load_dotenv
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables.history import RunnableWithMessageHistory
 from vectordb import VectorDB
+from memory import WindowedFileChatHistory
 from langchain_openai import ChatOpenAI
 from langchain_groq import ChatGroq
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 # Load environment variables
-load_dotenv()
+script_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(script_dir)
+dotenv_path = os.path.join(project_root, ".env")
+load_dotenv(dotenv_path)
 
 
-def load_documents() -> List[str]:
+def load_documents() -> List[Dict[str, Any]]:
     """
-    Load documents for demonstration.
+    Load .txt documents from the 'data' directory.
 
     Returns:
-        List of sample documents
+        A list of document dictionaries, where each dictionary has 'content' and 'metadata'.
     """
     results = []
-    # TODO: Implement document loading
-    # HINT: Read the documents from the data directory
-    # HINT: Return a list of documents
-    # HINT: Your implementation depends on the type of documents you are using (.txt, .pdf, etc.)
+    # Récupère le chemin du dossier data en remontant d'un niveau depuis src/
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    data_dir = os.path.join(os.path.dirname(script_dir), "data")
 
-    # Your implementation here
+    if not os.path.isdir(data_dir):
+        print(f"Warning: Data directory '{data_dir}' not found.")
+        return results
+
+    for filename in os.listdir(data_dir):
+        if filename.endswith(".txt"):
+            file_path = os.path.join(data_dir, filename)
+            try:
+                with open(file_path, "r", encoding="utf-8") as f:
+                    content = f.read()
+                    doc = {"content": content, "metadata": {"source": filename}}
+                    results.append(doc)
+            except Exception as e:
+                print(f"Error reading file {file_path}: {e}")
+
     return results
 
 
@@ -48,15 +66,45 @@ class RAGAssistant:
         # Initialize vector database
         self.vector_db = VectorDB()
 
-        # Create RAG prompt template
-        # TODO: Implement your RAG prompt template
-        # HINT: Use ChatPromptTemplate.from_template() with a template string
-        # HINT: Your template should include placeholders for {context} and {question}
-        # HINT: Design your prompt to effectively use retrieved context to answer questions
-        self.prompt_template = None  # Your implementation here
+        # Create RAG prompt template with strict constraints
+        template = """Role:
+            You are a helpful assistant that can answer the user's questions given some relevant documents and the conversation history.
 
-        # Create the chain
-        self.chain = self.prompt_template | self.llm | StrOutputParser()
+            Style and Tone:
+                - Use clear, concise language.
+                - Use bullet points where appropriate.
+
+            Constraints:
+                - Only answer questions based on the provided documents and conversation history.
+                - If the user's question is not related to the documents, then you SHOULD NOT answer the question. Say "The question is not answerable given the documents".
+                - Never answer a question from your own knowledge.
+
+            Instructions:
+                Given the following conversation history and documents, answer the user's question.
+
+            Chat History:
+                {chat_history}
+
+            Context:
+                {context}
+
+            Question:
+                {question}
+        """
+        self.prompt_template = ChatPromptTemplate.from_template(template)
+
+        # Define path for chat history and create a history object with a window of k=5
+        chat_history_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "chat_history.json")
+        self.message_history = WindowedFileChatHistory(file_path=chat_history_path, k=5)
+
+        # Create the chain with conversational memory
+        base_chain = self.prompt_template | self.llm | StrOutputParser()
+        self.chain_with_history = RunnableWithMessageHistory(
+            base_chain,
+            lambda session_id: self.message_history,  # Use the same history for all sessions
+            input_messages_key="question",
+            history_messages_key="chat_history",
+        )
 
         print("RAG Assistant initialized successfully")
 
@@ -66,11 +114,12 @@ class RAGAssistant:
         Tries OpenAI, Groq, and Google Gemini in that order.
         """
         # Check for OpenAI API key
-        if os.getenv("OPENAI_API_KEY"):
+        openai_key = os.getenv("OPENAI_API_KEY")
+        if openai_key and "your_openai_api_key_here" not in openai_key:
             model_name = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
             print(f"Using OpenAI model: {model_name}")
             return ChatOpenAI(
-                api_key=os.getenv("OPENAI_API_KEY"), model=model_name, temperature=0.0
+                api_key=openai_key, model=model_name, temperature=0.0
             )
 
         elif os.getenv("GROQ_API_KEY"):
@@ -114,20 +163,37 @@ class RAGAssistant:
         Returns:
             Dictionary containing the answer and retrieved context
         """
-        llm_answer = ""
-        # TODO: Implement the RAG query pipeline
-        # HINT: Use self.vector_db.search() to retrieve relevant context chunks
-        # HINT: Combine the retrieved document chunks into a single context string
-        # HINT: Use self.chain.invoke() with context and question to generate the response
-        # HINT: Return a string answer from the LLM
+        # 1. Retrieve relevant context chunks
+        results = self.vector_db.search(input, n_results=n_results)
+        documents = results.get("documents", [])
+        
+        # 2. Combine the retrieved document chunks into a single context string
+        context = "\n\n".join(documents)
 
-        # Your implementation here
-        return llm_answer
+        # 3. Generate the response using the chain with history
+        # Define a session ID. Since we have one history file, it's a fixed value.
+        config = {"configurable": {"session_id": "main_session"}}
+
+        # Invoke the chain with history, providing the necessary inputs
+        response = self.chain_with_history.invoke(
+            {"context": context, "question": input},
+            config=config
+        )
+
+        return response
 
 
 def main():
     """Main function to demonstrate the RAG assistant."""
     try:
+        # --- Session Management: Clear chat history for a new session ---
+        chat_history_path = os.path.join(project_root, "chat_history.json")
+        if os.path.exists(chat_history_path):
+            print("\nClearing chat history for new session...")
+            with open(chat_history_path, "w") as f:
+                f.write("[]")  # Initialize with empty JSON list
+        # --- End Session Management ---
+
         # Initialize the RAG assistant
         print("Initializing RAG Assistant...")
         assistant = RAGAssistant()
@@ -139,6 +205,11 @@ def main():
 
         assistant.add_documents(sample_docs)
 
+        # --- Verification Step ---
+        collection_count = assistant.vector_db.collection.count()
+        print(f"\n✅ Verification: {collection_count} chunks have been added to the vector database.")
+        # --- End Verification ---
+
         done = False
 
         while not done:
@@ -146,7 +217,7 @@ def main():
             if question.lower() == "quit":
                 done = True
             else:
-                result = assistant.query(question)
+                result = assistant.invoke(question)
                 print(result)
 
     except Exception as e:

@@ -1,410 +1,397 @@
-# RAG-Based AI Assistant - AAIDC Project 1 Template
+# DocuChat‑RAG 🧠📄
 
-## 🤖 What is this?
+### A Local Retrieval‑Augmented Generation (RAG) AI Assistant
 
-This is a **learning template** for building a RAG (Retrieval-Augmented Generation) AI assistant. RAG systems combine document search with AI chat - they can answer questions about your specific documents by finding relevant information and using it to generate responses.
+DocuChat‑RAG is a **local‑first conversational AI assistant** that
+allows users to interact with their own documents using natural
+language.
 
-**Think of it as:** ChatGPT that knows about YOUR documents and can answer questions about them.
+It implements a **Retrieval‑Augmented Generation (RAG)** architecture
+that combines **semantic document search** with **powerful LLMs** to
+generate grounded answers based strictly on the user's data.
 
-## 🎯 What you'll build
+The assistant can run with multiple LLM providers and keeps a
+**lightweight conversational memory** while preserving **privacy and
+efficiency**.
 
-By completing this project, you'll have an AI assistant that can:
+------------------------------------------------------------------------
 
-- 📄 **Load your documents** (PDFs, text files, etc.)
-- 🔍 **Search through them** to find relevant information
-- 💬 **Answer questions** using the information it found
-- 🧠 **Combine multiple sources** to give comprehensive answers
+# 🚀 Project Overview
 
+DocuChat‑RAG enables users to:
 
-Welcome to your RAG (Retrieval-Augmented Generation) project! This repository provides a **template** that you need to complete. The framework is set up, but the core functionality is missing - that's your job to implement!
+• Load local documents (.txt files)\
+• Convert documents into vector embeddings\
+• Store them in a **local vector database (ChromaDB)**\
+• Retrieve relevant document chunks using semantic similarity\
+• Generate accurate answers using LLMs
 
-## 🎯 What You Need to Build
+Unlike generic chatbots, **DocuChat only answers using your documents**.
 
-You will implement a complete RAG system that can:
+This significantly **reduces hallucinations** and ensures **trustworthy
+responses**.
 
-- Load and chunk documents from the `data/` directory
-- Create embeddings and store them in a vector database
-- Search for relevant context based on user queries
-- Generate responses using retrieved context and an LLM
+------------------------------------------------------------------------
 
+## 🏗️ System Architecture
 
-## 📝 Implementation Steps
+DocuChat‑RAG follows a modular Retrieval‑Augmented Generation
+architecture composed of four main layers:
 
-The project requires implementing 7 main steps:
+### 1️⃣ Document Processing Layer
 
-1. **Prepare Your Documents** - Add your own documents to the data directory
-2. **Document Loading** - Load documents from files into the system
-3. **Text Chunking** - Split documents into smaller, searchable chunks
-4. **Document Ingestion** - Process and store documents in the vector database  
-5. **Similarity Search** - Find relevant documents based on queries
-6. **RAG Prompt Template** - Design effective prompts for the LLM
-7. **RAG Query Pipeline** - Complete query-response pipeline using retrieved context
+-   Loads `.txt` documents from the `data/` directory
+-   Splits documents into semantic chunks using
+    `RecursiveCharacterTextSplitter`
 
----
+### 2️⃣ Vector Retrieval Layer
 
-### Step 1: Prepare Your Documents
+-   Converts chunks into embeddings using `SentenceTransformer`
+-   Stores embeddings in **ChromaDB**
+-   Performs similarity search to retrieve the most relevant document
+    chunks
 
-**Replace the sample documents with your own content**
+### 3️⃣ Generation Layer
 
-The `data/` directory contains sample files on various topics. Replace these with documents relevant to your domain:
+-   Injects retrieved context into a structured prompt
+-   Uses an LLM (OpenAI, Groq, or Gemini)
+-   Generates answers grounded strictly in the retrieved documents
 
-```
-data/
-├── your_topic_1.txt
-├── your_topic_2.txt
-└── your_topic_3.txt
-```
+### 4️⃣ Conversation Memory
 
-Each file should contain text content you want your RAG system to search through.
+-   Uses `FileChatMessageHistory`
+-   Maintains a window of the **last 5 interactions**
+-   Persists conversation history to a JSON file
 
----
+The system ensures low hallucination through strict prompt constraints
+and context‑grounded responses.
 
-### Step 2: Implement Document Loading
+------------------------------------------------------------------------
 
-**Location:** `src/app.py`
+## 🔁 RAG Pipeline
 
-```python
-def load_documents() -> List[str]:
-    """
-    Load documents for demonstration.
+``` mermaid
+flowchart TD
 
-    Returns:
-        List of sample documents
-    """
-    results = []
-    # TODO: Implement document loading
-    # HINT: Read the documents from the data directory
-    # HINT: Return a list of documents
-    # HINT: Your implementation depends on the type of documents you are using (.txt, .pdf, etc.)
+User[User Question]
 
-    # Your implementation here
-    return results
-```
+User --> EmbedQuery[Query Embedding]
 
-**What you need to do:**
+EmbedQuery --> VectorSearch[Similarity Search - ChromaDB]
 
-- Read files from the `data/` directory
-- Load the content of each file into memory
-- Return a list of document dictionaries with content and metadata
-- You implementation should handle the type of files you are using (text, pdf, etc)
+VectorSearch --> RetrieveDocs[Retrieve Relevant Chunks]
 
-**Key considerations:**
+RetrieveDocs --> Prompt[Prompt Template]
 
-- Use `os.listdir()` or `glob.glob()` to find files in the data directory
-- Read file contents using appropriate encoding (usually 'utf-8')
-- Create document dictionaries with 'content' and 'metadata' fields
-- Handle errors gracefully (missing files, encoding issues, etc.)
+Prompt --> LLM[LLM Generation]
 
----
+LLM --> Answer[Final Response]
 
-### Step 3: Implement Text Chunking
-
-**Location:** `src/vectordb.py`
-
-```python
-def chunk_text(self, text: str, chunk_size: int = 500) -> List[str]:
-    """
-    Split text into smaller chunks for better retrieval.
-  
-    Args:
-        text: Input text to chunk
-        chunk_size: Approximate number of characters per chunk
-  
-    Returns:
-        List of text chunks
-    """
-    # TODO: Your implementation here
+ChatHistory[Conversation Memory] --> Prompt
 ```
 
-**What you need to do:**
+------------------------------------------------------------------------
 
-- Choose a chunking strategy (word-based, sentence-based, or use LangChain's text splitters)
-- Split the input text into manageable chunks
-- Return a list of text strings
+# 🧠 Key Features
 
-**Hint:** You have multiple options - start simple with word-based splitting or explore LangChain's `RecursiveCharacterTextSplitter`.
+## 📂 Document Ingestion
 
----
+The system automatically reads text files from the **data/** directory
+and prepares them for semantic search.
 
-### Step 4: Implement Document Ingestion
+Steps: 1. Load documents 2. Split text into chunks 3. Generate
+embeddings 4. Store vectors in ChromaDB
 
-**Location:** `src/vectordb.py`
+------------------------------------------------------------------------
 
-```python
-def add_documents(self, documents: List[Dict[str, Any]]) -> None:
-    """
-    Process documents and add them to the vector database.
-  
-    Args:
-        documents: List of documents with 'content' and optional 'metadata'
-    """
-    # TODO: Your implementation here
+## 🔎 Semantic Retrieval
+
+When a user asks a question:
+
+1.  The query is converted into an embedding
+2.  The vector database searches for the **most relevant chunks**
+3.  The top results are sent to the language model as context
+
+This ensures answers are **grounded in the source documents**.
+
+------------------------------------------------------------------------
+
+## 💬 Conversational Memory (Optimized)
+
+DocuChat uses:
+
+• **ConversationBufferWindowMemory**\
+• **FileChatMessageHistory**
+
+This allows the assistant to:
+
+• Remember the **last few conversation turns**\
+• Maintain conversational coherence\
+• Keep memory usage extremely low
+
+Only a **small window of recent messages** is injected into the prompt,
+while the full history can optionally be saved to JSON.
+
+To keep the system lightweight:
+
+✔ Only the last **5 exchanges** are used as context\
+✔ The history file is **reset on each new session**
+
+------------------------------------------------------------------------
+
+## 🤖 Multi‑LLM Support
+
+DocuChat automatically selects the available model depending on which
+API key is provided.
+
+Supported providers:
+
+• **OpenAI** (GPT‑4o)\
+• **Groq** (Llama‑3)\
+• **Google Gemini**
+
+This architecture allows developers to **switch providers without
+changing code**.
+
+------------------------------------------------------------------------
+
+# 🏗️ Project Architecture
+
+The project follows a modular architecture to ensure clarity,
+maintainability, and extensibility.
+
+    DocuChat-RAG/
+    │
+    ├── data/                    # Knowledge base documents
+    │   └── *.txt
+    │
+    ├── src/
+    │   ├── app.py               # Main application entry point
+    │   ├── vectordb.py          # Vector database logic
+    │   └── memory.py            # Conversational memory management
+    │
+    ├── chroma_db/               # Persistent vector database
+    │
+    ├── chat_history.json        # Persistent conversation history
+    │
+    ├── requirements.txt         # Core project dependencies (minimal packages required to run project)
+    ├── requirements-frozen.txt  # Fully pinned dependencies generated with pip freeze for reproducibility
+    ├── .env.example             # Environment variables template
+    ├── LICENSE                  # MIT License
+    └── README.md                # Project documentation
+
+------------------------------------------------------------------------
+
+# 🧩 Core Components
+
+## app.py
+
+Main application entry point.
+
+Responsibilities: - Load documents - Initialize vector database - Manage
+the RAG pipeline - Handle conversation memory - Run the interactive chat
+loop
+
+## vectordb.py
+
+Wrapper around ChromaDB.
+
+Responsibilities: - Text chunking - Embedding generation - Document
+ingestion - Similarity search
+
+## memory.py
+
+Implements conversation memory.
+
+Features: - File‑based history persistence - Windowed memory (last 5
+interactions) - Optimized context injection into prompts
+
+------------------------------------------------------------------------
+
+# ⚙️ Technical Components
+
+## Vector Database
+
+DocuChat uses **ChromaDB**.
+
+Advantages:
+
+• Local storage\
+• Fast semantic search\
+• No external infrastructure required
+
+------------------------------------------------------------------------
+
+## Embedding Model
+
+Embeddings are generated using **Sentence Transformers**.
+
+Default model:
+
+    sentence-transformers/all-MiniLM-L6-v2
+
+Characteristics:
+
+• 384‑dimension embeddings\
+• Fast CPU inference\
+• Excellent semantic similarity performance
+
+------------------------------------------------------------------------
+
+## Text Chunking
+
+Documents are split using **RecursiveCharacterTextSplitter**.
+
+Typical parameters:
+
+    chunk_size = 500
+    chunk_overlap = 50
+
+This ensures chunks preserve enough context while remaining searchable.
+
+------------------------------------------------------------------------
+
+# 🛠️ Installation
+
+## 1️⃣ Clone the Repository
+
+``` bash
+git clone https://github.com/yourusername/docuchat-rag.git
+cd docuchat-rag
 ```
 
-**What you need to do:**
+------------------------------------------------------------------------
 
-- Loop through the documents list
-- Extract content and metadata from each document
-- Use your `chunk_text()` method to split documents
-- Create embeddings using `self.embedding_model.encode()`
-- Store everything in ChromaDB using `self.collection.add()`
+## 2️⃣ Create Virtual Environment
 
-**Key components:**
-
-- Chunk each document's content
-- Generate unique IDs for each chunk
-- Create embeddings for all chunks
-- Store in the vector database
-
----
-
-### Step 5: Implement Similarity Search
-
-**Location:** `src/vectordb.py`
-
-```python
-def search(self, query: str, n_results: int = 5) -> Dict[str, Any]:
-    """
-    Find documents similar to the query.
-  
-    Args:
-        query: Search query
-        n_results: Number of results to return
-  
-    Returns:
-        Dictionary with search results
-    """
-    # TODO: Your implementation here
+``` bash
+python -m venv venv
 ```
 
-**What you need to do:**
+Activate it:
 
-- Create an embedding for the query using `self.embedding_model.encode()`
-- Search the ChromaDB collection using `self.collection.query()`
-- Return results in the expected format with keys: `documents`, `metadatas`, `distances`, `ids`
+Windows
 
----
+    venv\Scripts\activate
 
-### Step 6: Implement RAG Prompt Template
+Linux / Mac
 
-**Location:** `src/app.py`
+    source venv/bin/activate
 
-```python
-# Create RAG prompt template
-# TODO: Implement your RAG prompt template
-# HINT: Use ChatPromptTemplate.from_template() with a template string
-# HINT: Your template should include placeholders for {context} and {question}
-# HINT: Design your prompt to effectively use retrieved context to answer questions
-self.prompt_template = None  # Your implementation here
+------------------------------------------------------------------------
+
+## 3️⃣ Install Dependencies
+
+``` bash
+pip install -r requirements.txt
 ```
 
-**What you need to do:**
+------------------------------------------------------------------------
 
-- Design a prompt template that effectively combines retrieved context with user questions
-- Use `ChatPromptTemplate.from_template()` to create the template
-- Include placeholders for `{context}` (retrieved documents) and `{question}` (user query)
-- Consider how to instruct the LLM to use the context appropriately
-- Handle cases where the context might not contain relevant information
+# 🔑 Environment Configuration
 
-**Key considerations:**
+Create a `.env` file:
 
-- Clear instructions for the AI on how to use the retrieved context
-- Guidance on what to do when context is insufficient or irrelevant
-- Consistent formatting that works well with your chosen LLM
-- Balance between being specific enough to be helpful and flexible enough to handle various queries
+    OPENAI_API_KEY=your_key
+    GROQ_API_KEY=your_key
+    GOOGLE_API_KEY=your_key
 
----
+Only **one key is required**.
 
-### Step 7: Implement RAG Query Pipeline
+The system automatically detects the available provider.
 
-**Location:** `src/app.py`
+------------------------------------------------------------------------
 
-```python
-def query(self, question: str, n_results: int = 3) -> Dict[str, Any]:
-    """
-    Answer questions using retrieved context.
-  
-    Args:
-        question: User's question
-        n_results: Number of context chunks to retrieve
-  
-    Returns:
-        Dictionary with answer and context information
-    """
-    # TODO: Your implementation here
-```
+# ▶️ Running the Application
 
-**What you need to do:**
+Start the assistant:
 
-- Use `self.vector_db.search()` to find relevant context
-- Combine retrieved chunks into a context string
-- Use `self.chain.invoke()` to generate a response
-- Return a dictionary with the answer and metadata
-
-**The RAG pipeline:**
-
-1. Search for relevant chunks
-2. Combine chunks into context
-3. Generate response using LLM + context
-4. Return structured results
-
-
----
-
-## 🧪 Testing Your Implementation
-
-### Test Individual Components
-
-1. **Test chunking:**
-
-   ```python
-   from src.vectordb import VectorDB
-   vdb = VectorDB()
-   chunks = vdb.chunk_text("Your test text here...")
-   print(f"Created {len(chunks)} chunks")
-   ```
-2. **Test document loading:**
-
-   ```python
-   documents = [{"content": "Test document", "metadata": {"title": "Test"}}]
-   vdb.add_documents(documents)
-   ```
-3. **Test search:**
-
-   ```python
-   results = vdb.search("your test query")
-   print(f"Found {len(results['documents'])} results")
-   ```
-
-### Test Full System
-
-Once implemented, run:
-
-```bash
+``` bash
 python src/app.py
 ```
 
-Try these example questions:
+Example interaction:
 
-- "What is [topic from your documents]?"
-- "Explain [concept from your documents]"
-- "How does [process from your documents] work?"
+    You: What is RAG?
 
----
+    Assistant:
+    Retrieval‑Augmented Generation (RAG) is a technique that combines
+    document retrieval with language models to produce grounded answers.
 
-## 🔧 Implementation Freedom
+------------------------------------------------------------------------
 
-**Important:** This template uses specific packages (ChromaDB, LangChain, HuggingFace Transformers) and approaches, but **you are completely free to use whatever you prefer!**
+# 📊 RAG Pipeline Explained
 
-### Alternative Options You Can Choose:
+1️⃣ User asks a question\
+2️⃣ The query is converted into an embedding\
+3️⃣ ChromaDB performs a similarity search\
+4️⃣ The most relevant document chunks are retrieved\
+5️⃣ Retrieved context is injected into a prompt template\
+6️⃣ The LLM generates a grounded response\
+7️⃣ The conversation memory updates with the new interaction
 
-**Vector Databases:**
-- FAISS (Facebook AI Similarity Search)
-- Pinecone
-- Weaviate
-- Qdrant
-- Or any other vector store you prefer
+------------------------------------------------------------------------
 
-**LLM Frameworks:**
-- Direct API calls (OpenAI, Anthropic, etc.)
-- Ollama for local models
-- Hugging Face Transformers
-- LlamaIndex instead of LangChain
+# 💡 Design Principles
 
-**Embedding Models:**
-- OpenAI embeddings (ada-002)
-- Cohere embeddings
-- Any Hugging Face model
-- Local embedding models
+DocuChat‑RAG was built following modern AI engineering principles:
 
-**Text Processing:**
-- Custom chunking logic
-- spaCy for advanced NLP
-- NLTK for text processing
-- Your own parsing methods
+-   **Modular architecture**
+-   **LLM‑agnostic design**
+-   **Retrieval‑grounded generation**
+-   **Conversation context awareness**
+-   **Local vector database for privacy**
 
----
+------------------------------------------------------------------------
 
-## 🚀 Setup Instructions
+# 🧪 Example Use Cases
 
-### Prerequisites
+DocuChat can be adapted for many applications:
 
-Before starting, make sure you have:
+• Personal knowledge assistants\
+• Company internal documentation search\
+• Research paper assistants\
+• Local AI assistants for private data\
+• Developer documentation bots
 
-- Python 3.8 or higher installed
-- An API key from **one** of these providers:
-  - [OpenAI](https://platform.openai.com/api-keys) (most popular)
-  - [Groq](https://console.groq.com/keys) (free tier available)
-  - [Google AI](https://aistudio.google.com/app/apikey) (competitive pricing)
-
-### Quick Setup
-
-1. **Clone and install dependencies:**
-
-   ```bash
-   git clone [your-repo-url]
-   cd rt-aaidc-project1-template
-   pip install -r requirements.txt
-   ```
-
-2. **Configure your API key:**
-
-   ```bash
-   # Create environment file (choose the method that works on your system)
-   cp .env.example .env    # Linux/Mac
-   copy .env.example .env  # Windows
-   ```
-
-   Edit `.env` and add your API key:
-
-   ```
-   OPENAI_API_KEY=your_key_here
-   # OR
-   GROQ_API_KEY=your_key_here  
-   # OR
-   GOOGLE_API_KEY=your_key_here
-   ```
+------------------------------------------------------------------------
 
 
----
+# 🔐 Privacy
 
-## 📁 Project Structure
+DocuChat is designed for **local AI usage**.
 
-```
-rt-aaidc-project1-template/
-├── src/
-│   ├── app.py           # Main RAG application (implement Steps 2, 6-7)
-│   └── vectordb.py      # Vector database wrapper (implement Steps 3-5)
-├── data/               # Replace with your documents (Step 1)
-│   ├── *.txt          # Your text files here
-├── requirements.txt    # All dependencies included
-├── .env.example       # Environment template
-└── README.md          # This guide
-```
+Benefits:
 
----
+✔ Documents stay on your machine\
+✔ No external database required\
+✔ Vector search runs locally
 
-## 🎓 Learning Objectives
+Only the **LLM API call** leaves the machine when using cloud models.
 
-By completing this project, you will:
+------------------------------------------------------------------------
 
-- ✅ Understand RAG architecture and data flow
-- ✅ Implement text chunking strategies
-- ✅ Work with vector databases and embeddings
-- ✅ Build LLM-powered applications with LangChain
-- ✅ Handle multiple API providers
-- ✅ Create production-ready AI applications
+# 🧭 Future Improvements
 
----
+Planned upgrades:
 
-## 🏁 Success Criteria
+• Local LLM support (Ollama)\
+• Web interface (Streamlit / React)\
+• Document support for PDF & Markdown\
+• Advanced reranking for retrieval\
+• Hybrid search (keyword + vector)
 
-Your implementation is complete when:
+------------------------------------------------------------------------
 
-1. ✅ You can load your own documents
-2. ✅ The system chunks and embeds documents
-3. ✅ Search returns relevant results
-4. ✅ The RAG system generates contextual answers
-5. ✅ You can ask questions and get meaningful responses
+# 👨‍💻 Author
 
-**Good luck building your RAG system! 🚀**
+**MOKEMI TCHAKOUTE BAUTREL Duval**\
+AI Engineer & Developer
+
+------------------------------------------------------------------------
+
+# 📜 License
+
+MIT License
+
+Please see the **LICENSE** file for more information.

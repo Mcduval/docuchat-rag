@@ -32,6 +32,9 @@ MANIFEST
 # ChromaDB
 chroma_db/
 
+# Chat history
+chat_history.json
+
 # IDE
 .vscode/
 .idea/
